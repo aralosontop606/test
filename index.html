@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,700;1,400;1,500&family=Roboto+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<title>MTNTSL</title>
+<style>
+  *, *::before, *::after{
+    box-sizing:border-box; margin:0; padding:0;
+    font-family:'IBM Plex Mono','Roboto Mono',monospace;
+  }
+  html{ scroll-behavior:smooth; }
+  html, body{ height:100%; overflow:hidden; }
+
+  /* ============= INTRO ============= */
+  #intro-panel{
+    position:fixed; inset:0;
+    background:rgba(0,0,0,0.55);
+    display:flex; align-items:center; justify-content:center;
+    backdrop-filter:blur(12px);
+    color:#fff; cursor:pointer;
+    transition:opacity .7s ease; z-index:9999;
+    font-size:13px; letter-spacing:6px; text-transform:uppercase;
+    animation:introPulse 2.4s ease-in-out infinite;
+  }
+  @keyframes introPulse{ 0%,100%{opacity:1} 50%{opacity:.55} }
+
+  /* ============= BODY / AMBIENT BG ============= */
+  body{
+    background:#0a0a0a; color:#fff; min-height:100vh; overflow-x:hidden;
+    position:relative;
+  }
+  body.has-bg{ background-size:cover; background-position:center; background-attachment:fixed; }
+  body::before{
+    content:''; position:fixed; inset:0;
+    background:rgba(0,0,0,0.72);
+    z-index:0; pointer-events:none;
+  }
+  /* slow ambient glow drifting behind content */
+  body::after{
+    content:''; position:fixed; z-index:0; pointer-events:none;
+    width:900px; height:900px; left:50%; top:-200px;
+    transform:translateX(-50%);
+    background:radial-gradient(circle, rgba(255,255,255,0.05), transparent 65%);
+    animation:driftGlow 14s ease-in-out infinite;
+  }
+  @keyframes driftGlow{
+    0%,100%{ transform:translate(-50%,0) scale(1); }
+    50%{ transform:translate(-46%,60px) scale(1.12); }
+  }
+
+  #particles{
+    position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden;
+  }
+  .particle{
+    position:absolute; bottom:-10px; border-radius:50%;
+    background:rgba(255,255,255,0.35);
+    animation-name:floatUp; animation-timing-function:linear; animation-iteration-count:infinite;
+  }
+  @keyframes floatUp{
+    0%{ transform:translateY(0) translateX(0); opacity:0; }
+    10%{ opacity:.6; }
+    90%{ opacity:.4; }
+    100%{ transform:translateY(-110vh) translateX(var(--drift,20px)); opacity:0; }
+  }
+
+  .content{
+    position:absolute; top:50%; left:50%; z-index:1;
+    display:none; flex-direction:column; align-items:center;
+    width:min(1200px, 100vw);
+    padding:0 0 24px;
+    transform-origin:center center;
+    will-change:transform;
+  }
+
+  /* ============= NAV ============= */
+  .top-nav{
+    width:100%; display:flex; align-items:center; justify-content:center;
+    padding:18px 40px; position:relative;
+    opacity:0; animation:dropIn .7s ease forwards;
+  }
+  @keyframes dropIn{ from{ opacity:0; transform:translateY(-14px); } to{ opacity:1; transform:translateY(0); } }
+  .top-title{
+    font-size:15px; letter-spacing:6px; font-weight:700;
+    background:linear-gradient(to right, #fff, #ccc, #fff);
+    background-size:250% 100%; -webkit-background-clip:text; background-clip:text;
+    -webkit-text-fill-color:transparent; animation:shimmer 8s linear infinite;
+    filter: drop-shadow(0 0 6px rgba(0,0,0,.8));
+  }
+  .nav-right{
+    position:absolute; right:40px;
+    display:flex; align-items:center; gap:20px;
+  }
+  .views-badge{
+    display:flex; align-items:center; gap:6px;
+    font-size:11px; letter-spacing:1px; color:rgba(255,255,255,.4);
+    transition:color .3s ease;
+  }
+  .views-badge svg{
+    width:14px; height:14px; flex-shrink:0;
+    stroke:rgba(255,255,255,.4); transition:stroke .3s ease;
+  }
+  .views-badge:hover{ color:#fff; }
+  .views-badge:hover svg{ stroke:#fff; }
+  .views-badge span{ font-variant-numeric:tabular-nums; }
+
+  /* ============= SECTION REVEAL ============= */
+  .section-wrap{
+    width:100%; padding:22px 60px 6px;
+    display:flex; flex-direction:column; align-items:center; text-align:center;
+    opacity:0; transform:translateY(26px);
+    transition:opacity .8s ease, transform .8s ease;
+    position:relative; z-index:1;
+  }
+  .section-wrap.visible{ opacity:1; transform:translateY(0); }
+  /* whichever section currently has a hovered/focused profile must rise
+     above the section that follows it — otherwise a hover-card popping
+     "below" the row gets buried under the next section's content, since
+     that next section is later in DOM order (this is what caused KAII's
+     card to get covered by "ORIGIN", and REI's card to get covered by
+     the staff title) */
+  .section-wrap:has(.profile:hover),
+  .section-wrap:has(.profile:focus-within),
+  .section-wrap.hover-active{ z-index:80; }
+
+  .section-label{
+    font-size:9px; letter-spacing:5px; color:rgba(255,255,255,.35);
+    text-transform:uppercase; margin-bottom:4px;
+  }
+  .section-title{
+    font-size:clamp(18px,2.8vw,32px); font-weight:700; letter-spacing:3px;
+    text-transform:uppercase; line-height:1; margin-bottom:16px;
+    background:linear-gradient(to right,#fff 0%,#888 50%,#fff 100%);
+    background-size:300% 100%; -webkit-background-clip:text; background-clip:text;
+    -webkit-text-fill-color:transparent; animation:shimmer 7s linear infinite;
+  }
+  @keyframes shimmer{0%{background-position:0% 0%}100%{background-position:300% 0%}}
+  .typing-caret{ border-right:2px solid rgba(255,255,255,.6); animation:blink 750ms step-end infinite; }
+  @keyframes blink{from,to{border-color:transparent}50%{border-color:rgba(255,255,255,.6)}}
+
+  /* ============= PROFILES ============= */
+  .profile-row{
+    display:flex; flex-wrap:wrap; gap:22px; align-items:flex-end;
+    justify-content:center; padding-bottom:10px;
+  }
+  .profile{
+    position:relative; display:flex; flex-direction:column; align-items:center;
+    cursor:pointer; width:88px;
+    opacity:0; transform:translateY(16px) scale(.92);
+    animation:cardIn .6s cubic-bezier(.2,.8,.2,1) forwards;
+    animation-delay:var(--d, 0s);
+    z-index:1; /* base stacking order among sibling cards */
+  }
+  /* whichever card is hovered/focused must paint above every other card in
+     the row, regardless of DOM order — fixes hover-cards getting buried
+     under later siblings (e.g. REI's popup being covered by JEP/ARKO) */
+  .profile:hover,
+  .profile:focus-within,
+  .profile.card-active{ z-index:50; }
+  @keyframes cardIn{ to{ opacity:1; transform:translateY(0) scale(1); } }
+
+  .avatar-wrap{
+    position:relative; width:88px; height:88px; flex-shrink:0;
+    animation:avatarFloat 4.8s ease-in-out infinite;
+    animation-delay:var(--d, 0s);
+  }
+  .profile:hover .avatar-wrap,
+  .profile.card-active .avatar-wrap{ animation-play-state:paused; }
+  @keyframes avatarFloat{
+    0%,100%{ transform:translateY(0); }
+    50%{ transform:translateY(-5px); }
+  }
+  /* rotating glow ring, hidden until hover */
+  .avatar-wrap::before{
+    content:''; position:absolute; inset:-6px; border-radius:50%;
+    background:conic-gradient(from 0deg, rgba(255,255,255,0), rgba(255,255,255,.9), rgba(255,255,255,0) 60%);
+    opacity:0; transition:opacity .3s ease;
+    animation:spinRing 2.6s linear infinite; z-index:0;
+  }
+  .profile:hover .avatar-wrap::before,
+  .profile.card-active .avatar-wrap::before{ opacity:.55; }
+  @keyframes spinRing{ to{ transform:rotate(360deg); } }
+
+  .profile-pic{
+    width:88px; height:88px; border-radius:50%; object-fit:cover; display:block;
+    transition:transform .35s cubic-bezier(.2,.8,.2,1), filter .35s ease;
+    position:relative; z-index:1;
+    border:2px solid rgba(255,255,255,.1);
+  }
+  .profile:hover .profile-pic,
+  .profile.card-active .profile-pic{ transform:scale(1.09); filter:brightness(1.1); }
+  .avatar-deco{
+    position:absolute; width:116px; height:116px; top:50%; left:50%;
+    transform:translate(-50%,-50%); pointer-events:none; z-index:2;
+    transition:transform .35s ease;
+  }
+  .profile:hover .avatar-deco,
+  .profile.card-active .avatar-deco{ transform:translate(-50%,-50%) scale(1.09); }
+  .profile-name{
+    margin-top:10px; font-size:9.5px; letter-spacing:1.5px;
+    color:rgba(255,255,255,.7);
+    transition:color .25s ease, letter-spacing .25s ease;
+  }
+  .profile:hover .profile-name,
+  .profile.card-active .profile-name{ color:#fff; letter-spacing:2.2px; }
+
+  /* ============= ADMIN CARDS (crew + staff) ============= */
+  #crew-list .profile,
+  #staff-list .profile{
+    width:128px;
+    background:linear-gradient(160deg, rgba(255,255,255,.055), rgba(255,255,255,.015));
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:20px;
+    padding:16px 12px 12px;
+    transition:transform .4s cubic-bezier(.2,.8,.2,1), border-color .35s ease,
+               background .35s ease, box-shadow .35s ease;
+  }
+  #crew-list .profile:hover,
+  #staff-list .profile:hover,
+  #crew-list .profile.card-active,
+  #staff-list .profile.card-active{
+    transform:translateY(-8px);
+    border-color:rgba(255,255,255,.24);
+    background:linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.025));
+    box-shadow:0 24px 48px rgba(0,0,0,.55);
+  }
+  #crew-list .avatar-wrap,
+  #staff-list .avatar-wrap{ width:84px; height:84px; margin:0 auto; }
+  #crew-list .profile-pic,
+  #staff-list .profile-pic{ width:84px; height:84px; }
+  #crew-list .avatar-deco,
+  #staff-list .avatar-deco{ width:112px; height:112px; }
+  #crew-list .profile-name,
+  #staff-list .profile-name{ margin-top:12px; font-size:10px; }
+
+  .admin-tag-chip{
+    margin-top:8px; font-size:8px; letter-spacing:1.5px; text-transform:uppercase;
+    color:color-mix(in srgb, var(--tag-color, #fff) 55%, transparent);
+    background:color-mix(in srgb, var(--tag-color, #fff) 10%, transparent);
+    border:1px solid color-mix(in srgb, var(--tag-color, #fff) 25%, transparent);
+    padding:3px 10px; border-radius:20px;
+    transition:color .3s ease, border-color .3s ease, background .3s ease;
+  }
+  .profile:hover .admin-tag-chip,
+  .profile.card-active .admin-tag-chip{
+    color:var(--tag-color, #fff);
+    border-color:color-mix(in srgb, var(--tag-color, #fff) 55%, transparent);
+  }
+
+  /* ============= HOVER CARD ============= */
+  .hover-card{
+    position:absolute; left:50%;
+    width:220px; background:#000; border:1px solid rgba(255,255,255,.08);
+    border-radius:14px; overflow:hidden; opacity:0; pointer-events:none;
+    transition:opacity .25s cubic-bezier(.2,.8,.2,1), transform .25s cubic-bezier(.2,.8,.2,1);
+    z-index:9999;
+    box-shadow:0 20px 60px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.04);
+    text-align:left;
+    transform:translateX(calc(-50% + var(--shift-x, 0px))) translateY(var(--start-y, 10px)) scale(.9);
+  }
+  /* default (no JS yet / first paint): sit above the avatar */
+  .hover-card{ bottom:calc(100% + 16px); }
+  /* JS flips these based on available viewport space */
+  .hover-card.pos-below{ top:calc(100% + 16px); bottom:auto; }
+  .hover-card.pos-above{ bottom:calc(100% + 16px); top:auto; }
+  .profile.card-active .hover-card{
+    opacity:1; pointer-events:auto;
+    transform:translateX(calc(-50% + var(--shift-x, 0px))) translateY(0) scale(1);
+  }
+  .hover-card::before{
+    content:''; position:absolute; top:0; left:0; right:0; height:2px;
+    background:linear-gradient(to right, transparent, rgba(255,255,255,.9), transparent);
+    background-size:200% 100%;
+    animation:hcSweep 2.4s linear infinite;
+  }
+  @keyframes hcSweep{ 0%{ background-position:200% 0; } 100%{ background-position:-200% 0; } }
+  /* per-member background media (image/gif/video) covering the whole hover card */
+  .hc-bg-video{
+    position:absolute; inset:0; width:100%; height:100%;
+    object-fit:cover; z-index:0;
+  }
+  .hc-bg-scrim{
+    position:absolute; inset:0; z-index:1; pointer-events:none;
+    background:linear-gradient(180deg, rgba(0,0,0,.3) 0%, rgba(0,0,0,.78) 55%, #000 100%);
+  }
+  .hover-card::before{ z-index:3; }
+
+  .hc-body{ padding:16px 14px; position:relative; z-index:2; }
+  .hc-top{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .hc-name{ font-size:13px; font-weight:700; color:#fff; }
+  .hc-status-label{
+    display:flex; align-items:center; gap:5px; font-size:8.5px; letter-spacing:1px;
+    color:rgba(255,255,255,.45); text-transform:uppercase; white-space:nowrap;
+    max-width:110px; overflow:hidden; text-overflow:ellipsis;
+  }
+  .hc-status-label .dot{ width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+  .hc-tags-row{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:8px; }
+  .hc-tag{
+    display:inline-block; font-size:9px; font-weight:700; letter-spacing:1.5px;
+    color:#0a0a0a; background:var(--tag-color, #fff);
+    padding:4px 9px; border-radius:20px;
+  }
+  .hc-badge{
+    display:inline-flex; align-items:center; gap:4px; font-size:8px; font-weight:700;
+    letter-spacing:1px; text-transform:uppercase; color:#0a0a0a;
+    background:var(--badge-color, #fff); padding:4px 9px; border-radius:20px;
+  }
+  .hc-badge img{ width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+  .hc-bio{
+    margin-top:10px; font-size:10.5px; line-height:1.55; letter-spacing:.2px;
+    color:rgba(255,255,255,.5); font-weight:400; text-transform:none;
+  }
+  .hc-favorites{
+    display:flex; flex-direction:column; gap:6px;
+    margin-top:10px; padding-top:10px; border-top:1px solid rgba(255,255,255,.08);
+  }
+  .hc-fav-item{
+    display:flex; align-items:center; gap:7px; font-size:10px; letter-spacing:.2px;
+    color:rgba(255,255,255,.6); text-decoration:none; transition:color .2s ease;
+  }
+  a.hc-fav-item:hover{ color:#fff; }
+  .hc-fav-item .hc-fav-ico{ font-size:11px; flex-shrink:0; opacity:.85; }
+  .hc-fav-item .hc-fav-text{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hc-url{
+    display:flex; align-items:center; gap:6px;
+    margin-top:10px; padding:8px 9px; border-top:1px solid rgba(255,255,255,.08);
+    font-size:9.5px; letter-spacing:.3px; color:rgba(120,170,255,.85);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    text-decoration:none; border-radius:8px; cursor:pointer;
+    transition:color .2s ease, background .2s ease;
+  }
+  .hc-url::after{ content:'↗'; margin-left:auto; flex-shrink:0; opacity:.75; }
+  .hc-url:hover{ color:#fff; background:rgba(120,170,255,.14); }
+
+  .hc-socials{
+    display:flex; flex-wrap:wrap; gap:8px;
+    margin-top:10px; padding-top:10px; border-top:1px solid rgba(255,255,255,.08);
+  }
+  .hc-social{
+    width:28px; height:28px; border-radius:50%;
+    background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.09);
+    display:flex; align-items:center; justify-content:center;
+    transition:background .2s ease, border-color .2s ease, transform .2s ease;
+  }
+  .hc-social:hover{ background:rgba(255,255,255,.12); border-color:rgba(255,255,255,.25); transform:translateY(-2px); }
+  .hc-social img{ width:14px; height:14px; display:block; opacity:.85; transition:opacity .2s ease; }
+  .hc-social:hover img{ opacity:1; }
+  .hc-social-fallback{ font-size:8.5px; font-weight:700; letter-spacing:.5px; color:rgba(255,255,255,.7); }
+
+  /* small badge on the avatar itself so it's obvious at a glance — the
+     instant you hover a profile — that it links somewhere */
+  .link-hint{
+    position:absolute; top:-3px; right:-3px; z-index:4;
+    width:20px; height:20px; border-radius:50%;
+    background:#fff; color:#0a0a0a;
+    display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:700; line-height:1;
+    box-shadow:0 4px 12px rgba(0,0,0,.5);
+    opacity:0; transform:scale(.5);
+    transition:opacity .18s ease, transform .18s cubic-bezier(.34,1.56,.64,1);
+    pointer-events:none;
+  }
+  .profile:hover .link-hint,
+  .profile.card-active .link-hint{ opacity:1; transform:scale(1); }
+  #crew-list .link-hint,
+  #staff-list .link-hint{ width:18px; height:18px; font-size:10px; }
+
+  /* ============= STATUS DOT ============= */
+  .status-dot{
+    position:absolute; right:2px; bottom:2px; z-index:3;
+    width:15px; height:15px; border-radius:50%;
+    border:3px solid #0a0a0a; box-sizing:border-box;
+  }
+  .status-dot.online{ background:#23a55a; }
+  .status-dot.idle{ background:#f0b232; }
+  .status-dot.dnd{ background:#f23f43; }
+  .status-dot.offline{ background:#80848e; }
+  /* breathing glow ring for online members */
+  .status-dot.online::after{
+    content:''; position:absolute; inset:-4px; border-radius:50%;
+    background:#23a55a; opacity:.55;
+    animation:pulseRing 2.2s ease-out infinite;
+  }
+  @keyframes pulseRing{
+    0%{ transform:scale(.7); opacity:.55; }
+    100%{ transform:scale(1.9); opacity:0; }
+  }
+  #crew-list .status-dot,
+  #staff-list .status-dot{ width:13px; height:13px; }
+
+  /* ============= JOIN BUTTON ============= */
+  .discord-join{
+    position:relative; overflow:hidden;
+    display:inline-flex; align-items:center; gap:8px;
+    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14);
+    padding:10px 22px; border-radius:50px; cursor:pointer; text-decoration:none;
+    transition:background .25s ease, transform .25s ease, border-color .25s ease;
+    flex-shrink:0; margin-top:10px;
+  }
+  .discord-join::after{
+    content:''; position:absolute; top:0; left:-60%; width:40%; height:100%;
+    background:linear-gradient(120deg, transparent, rgba(255,255,255,.35), transparent);
+    transform:skewX(-20deg);
+    animation:shine 3.2s ease-in-out infinite;
+  }
+  @keyframes shine{ 0%{ left:-60%; } 55%,100%{ left:130%; } }
+  .discord-join:hover{ background:rgba(255,255,255,.14); border-color:rgba(255,255,255,.35); transform:translateY(-3px); }
+  .discord-join span{ position:relative; z-index:1; font-size:11px; letter-spacing:2px; color:#fff; }
+
+  /* ============= DISCORD INVITE HOVER PREVIEW ============= */
+  .discord-join-wrap{ position:relative; display:inline-flex; z-index:1; }
+  .discord-join-wrap:hover,
+  .discord-join-wrap.card-active{ z-index:50; }
+  /* this was missing — without it the card stayed opacity:0 forever,
+     since only ".profile.card-active .hover-card" was showing cards */
+  .discord-join-wrap.card-active .hover-card{
+    opacity:1; pointer-events:auto;
+    transform:translateX(calc(-50% + var(--shift-x, 0px))) translateY(0) scale(1);
+  }
+  .discord-invite-card{ width:260px; }
+  .dc-body{ padding:14px; display:flex; flex-direction:column; gap:10px; }
+  .dc-top{ display:flex; align-items:center; gap:12px; }
+  .dc-icon{
+    width:52px; height:52px; border-radius:50%; flex-shrink:0; object-fit:cover;
+    background:linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.03));
+    border:1px solid rgba(255,255,255,.12);
+  }
+  .dc-icon-fallback{
+    width:52px; height:52px; border-radius:50%; flex-shrink:0;
+    display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.03));
+    border:1px solid rgba(255,255,255,.12);
+    font-size:16px; font-weight:700; letter-spacing:.5px; color:#fff;
+  }
+  .dc-info{ min-width:0; }
+  .dc-name{
+    font-size:13.5px; font-weight:700; color:#fff;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .dc-counts{ display:flex; align-items:center; gap:12px; margin-top:5px; }
+  .dc-count{ display:flex; align-items:center; gap:5px; font-size:10px; color:rgba(255,255,255,.55); }
+  .dc-count .dot{ width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+  .dc-count .dot.online{ background:#3ba55d; box-shadow:0 0 6px rgba(59,165,93,.7); }
+  .dc-count .dot.total{ background:rgba(255,255,255,.4); }
+  .dc-sep{ height:1px; background:rgba(255,255,255,.08); }
+  .dc-join-pill{
+    text-align:center; font-size:9.5px; letter-spacing:1.5px; color:rgba(255,255,255,.75);
+    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12);
+    border-radius:20px; padding:7px 0;
+  }
+
+  .sep{
+    width:calc(100% - 120px); margin:4px 60px; height:1px;
+    background:linear-gradient(to right, rgba(255,255,255,0), rgba(255,255,255,.14), rgba(255,255,255,0));
+    background-size:200% 100%;
+    animation:sepGlow 6s linear infinite;
+  }
+  @keyframes sepGlow{ 0%{ background-position:0% 0; } 100%{ background-position:200% 0; } }
+
+  /* ============= USERNAME MARQUEE ============= */
+  .marquee-section{
+    width:100%; margin-top:18px; padding:22px 0 6px;
+    border-top:1px solid rgba(255,255,255,.07);
+    position:relative;
+    opacity:0; transform:translateY(26px);
+    transition:opacity .8s ease, transform .8s ease;
+  }
+  .marquee-section::before{
+    content:''; position:absolute; inset:0 0 auto 0; height:1px; top:-1px;
+    background:linear-gradient(to right, rgba(255,255,255,0), rgba(255,255,255,.3), rgba(255,255,255,0));
+  }
+  .marquee-section.visible{ opacity:1; transform:translateY(0); }
+  .marquee-row{
+    width:100%; overflow:hidden; padding:4px 0;
+    -webkit-mask-image:linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+    mask-image:linear-gradient(to right, transparent, #000 8%, #000 92%, transparent);
+  }
+  .marquee-row + .marquee-row{ margin-top:16px; }
+  .marquee-track{
+    display:flex; align-items:center; gap:20px; width:max-content;
+    white-space:nowrap; padding:6px 0;
+  }
+  .marquee-track .m-dot{ font-size:9px; color:rgba(255,255,255,.22); }
+  .m-item{
+    display:inline-flex; align-items:center; gap:10px;
+    background:linear-gradient(160deg, rgba(255,255,255,.05), rgba(255,255,255,.015));
+    border:1px solid rgba(255,255,255,.09);
+    border-radius:30px; padding:6px 18px 6px 6px;
+    transition:transform .3s cubic-bezier(.2,.8,.2,1), border-color .3s ease, background .3s ease;
+  }
+  .m-item:hover{
+    transform:translateY(-3px);
+    border-color:rgba(255,255,255,.3);
+    background:linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
+  }
+  .m-avatar{
+    width:30px; height:30px; border-radius:50%; object-fit:cover;
+    border:1.5px solid rgba(255,255,255,.22); flex-shrink:0;
+    transition:border-color .3s ease;
+  }
+  .m-item:hover .m-avatar{ border-color:rgba(255,255,255,.5); }
+  .marquee-track .m-name{
+    font-size:13px; letter-spacing:2px; text-transform:uppercase;
+    color:rgba(255,255,255,.55); font-weight:500;
+    transition:color .25s ease;
+  }
+  .m-item:hover .m-name{ color:#fff; }
+  /* only pause-on-hover for real mice/trackpads — on touchscreens, tapping
+     a row can get "stuck" in :hover (no mouse to leave with), which is what
+     was making the marquee look frozen/dead on phones */
+  @media (hover:hover) and (pointer:fine){
+    .marquee-row:hover .marquee-track{ animation-play-state:paused; }
+  }
+  .marquee-a .marquee-track{ animation:marqueeToLeft 42s linear infinite; }
+  .marquee-b .marquee-track{ animation:marqueeToRight 42s linear infinite; }
+  @keyframes marqueeToLeft{ from{ transform:translateX(0); } to{ transform:translateX(-50%); } }
+  @keyframes marqueeToRight{ from{ transform:translateX(-50%); } to{ transform:translateX(0); } }
+
+  @media(max-width:600px){
+    .section-wrap{ padding:32px 24px 10px; }
+    .top-nav{ padding:20px 24px; }
+    .nav-right{ right:24px; }
+    .m-item{ padding:5px 14px 5px 5px; gap:8px; }
+    .m-avatar{ width:24px; height:24px; }
+    .marquee-track .m-name{ font-size:11px; letter-spacing:1.6px; }
+    .marquee-track{ gap:14px; }
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    *{ animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important; }
+    .section-wrap{ opacity:1; transform:none; }
+    .profile{ opacity:1; transform:none; }
+    .marquee-section{ opacity:1; transform:none; }
+    /* the marquee is a content ticker, not a decorative flourish — keep it
+       actually scrolling even when the OS/browser asks for reduced motion,
+       otherwise the `*` reset above freezes it mid-scroll */
+    .marquee-a .marquee-track{ animation-duration:42s !important; animation-iteration-count:infinite !important; }
+    .marquee-b .marquee-track{ animation-duration:42s !important; animation-iteration-count:infinite !important; }
+  }
+</style>
+</head>
+<body>
+
+  <div id="intro-panel">click</div>
+  <audio id="intro-audio" loop></audio>
+  <div id="particles"></div>
+
+  <div class="content">
+
+    <div class="top-nav">
+      <div class="top-title" id="brandTitle">MTNTSL</div>
+      <div class="nav-right">
+        <div class="views-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1.5 12s4-7.5 10.5-7.5S22.5 12 22.5 12s-4 7.5-10.5 7.5S1.5 12 1.5 12z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+          <span id="view-count">—</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-wrap">
+      <div class="section-title" id="founders-title"></div>
+      <div class="profile-row" id="founders-list"></div>
+    </div>
+
+    <div class="sep"></div>
+
+    <div class="section-wrap">
+      <div class="section-label">origin</div>
+      <div class="section-title" id="crew-title"></div>
+      <div class="profile-row" id="crew-list"></div>
+    </div>
+
+    <div class="sep"></div>
+
+    <div class="section-wrap">
+      <div class="section-label">the members</div>
+      <div class="section-title" id="staff-title"></div>
+      <div class="profile-row" id="staff-list"></div>
+      <div class="discord-join-wrap" id="joinWrap">
+        <a class="discord-join" id="joinBtn" href="#" target="_blank" rel="noopener">
+          <span>JOIN THE SERVER</span>
+        </a>
+        <div class="hover-card discord-invite-card" id="discordHoverCard">
+          <div class="dc-body">
+            <div class="dc-top">
+              <img class="dc-icon" id="dcIcon" src="" alt="" loading="lazy" style="display:none;">
+              <div class="dc-icon-fallback" id="dcIconFallback">?</div>
+              <div class="dc-info">
+                <div class="dc-name" id="dcName">Loading…</div>
+                <div class="dc-counts">
+                  <span class="dc-count"><span class="dot online"></span><span id="dcOnline">--</span> Online</span>
+                  <span class="dc-count"><span class="dot total"></span><span id="dcMembers">--</span> Members</span>
+                </div>
+              </div>
+            </div>
+            <div class="dc-sep"></div>
+            <div class="dc-join-pill">CLICK TO JOIN</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="marquee-section">
+      <div class="marquee-row marquee-a">
+        <div class="marquee-track" id="marquee-track-a"></div>
+      </div>
+      <div class="marquee-row marquee-b">
+        <div class="marquee-track" id="marquee-track-b"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="config.js"></script>
+  <script>
+    // ---------- brand / meta ----------
+    document.title = SITE_CONFIG.name;
+    document.getElementById('brandTitle').textContent = SITE_CONFIG.name;
+    document.getElementById('joinBtn').href = SITE_CONFIG.discordInvite;
+
+    if (SITE_CONFIG.backgroundImage){
+      document.body.classList.add('has-bg');
+      document.body.style.backgroundImage = `url('${SITE_CONFIG.backgroundImage}')`;
+    }
+    if (SITE_CONFIG.favicon){
+      const link = document.createElement('link');
+      link.rel = 'icon'; link.href = SITE_CONFIG.favicon;
+      document.head.appendChild(link);
+    }
+
+    // ---------- ambient floating particles ----------
+    (function(){
+      const field = document.getElementById('particles');
+      const count = window.innerWidth < 600 ? 14 : 26;
+      for (let i = 0; i < count; i++){
+        const p = document.createElement('div');
+        p.className = 'particle';
+        const size = (Math.random() * 2.4 + 1).toFixed(1);
+        const left = (Math.random() * 100).toFixed(2);
+        const duration = (Math.random() * 10 + 10).toFixed(1);
+        const delay = (Math.random() * 12).toFixed(1);
+        const drift = (Math.random() * 60 - 30).toFixed(0) + 'px';
+        p.style.width = p.style.height = size + 'px';
+        p.style.left = left + 'vw';
+        p.style.setProperty('--drift', drift);
+        p.style.animationDuration = duration + 's';
+        p.style.animationDelay = '-' + delay + 's';
+        field.appendChild(p);
+      }
+    })();
+
+    // ---------- hover-card smart positioning (flips above/below + clamps horizontally) ----------
+    function positionHoverCard(profileEl){
+      const card = profileEl.querySelector('.hover-card');
+      if (!card) return;
+      const rect = profileEl.getBoundingClientRect();
+      const margin = 16;
+      const cardHeight = card.offsetHeight || 160;
+      const cardWidth = card.offsetWidth || 220;
+      const spaceAbove = rect.top;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const below = (spaceBelow >= cardHeight + margin) || (spaceBelow > spaceAbove);
+      card.classList.toggle('pos-below', below);
+      card.classList.toggle('pos-above', !below);
+      card.style.setProperty('--start-y', below ? '-10px' : '10px');
+
+      const pad = 12;
+      const centerX = rect.left + rect.width / 2;
+      const halfCard = cardWidth / 2;
+      let shift = 0;
+      if (centerX - halfCard < pad) shift = pad - (centerX - halfCard);
+      else if (centerX + halfCard > window.innerWidth - pad) shift = (window.innerWidth - pad) - (centerX + halfCard);
+      card.style.setProperty('--shift-x', shift + 'px');
+    }
+
+    const STATUS_LABELS = { online:'Online', idle:'Idle', dnd:'Do Not Disturb', offline:'Offline' };
+
+    // color per tag/tier — badges inherit this same color unless a badge
+    // sets its own explicit .color in config.js
+    const TAG_COLORS = {
+      FOUNDER: '#ffd166',
+      ORIGIN:  '#7dd3fc',
+      MEMBER:  '#c7c7c7'
+    };
+    function tagColorFor(tag){
+      return TAG_COLORS[(tag || '').toUpperCase()] || '#ffffff';
+    }
+
+    // ---------- socials ----------
+    const SOCIAL_LABELS = {
+      tiktok: 'TikTok',
+      instagram: 'Instagram',
+      discord: 'Discord',
+      spotify: 'Spotify',
+      youtube: 'YouTube',
+      facebook: 'Facebook',
+      twitter: 'Twitter',
+      github: 'GitHub',
+      roblox: 'Roblox',
+      twitch: 'Twitch',
+      kick: 'Kick',
+      steam: 'Steam',
+      valorant: 'Valorant',
+      mediafire: 'MediaFire'
+    };
+
+    // Simple Icons slugs (served white via cdn.simpleicons.org). If an icon
+    // ever fails to load, the <img> onerror below swaps it for a small
+    // text fallback instead of showing a broken image.
+    const SOCIAL_ICON_SLUGS = {
+      tiktok: 'tiktok',
+      instagram: 'instagram',
+      discord: 'discord',
+      spotify: 'spotify',
+      youtube: 'youtube',
+      facebook: 'facebook',
+      twitter: 'x',
+      github: 'github',
+      roblox: 'roblox',
+      twitch: 'twitch',
+      kick: 'kick',
+      steam: 'steam',
+      valorant: 'valorant',
+      mediafire: 'mediafire'
+    };
+
+    // ---------- custom badges ----------
+    function renderBadges(badges, fallbackColor){
+      if (!badges || !badges.length) return '';
+      const chips = badges.map(b => {
+        // badge can be a plain string, or an object { label, icon, color }
+        const badge = (typeof b === 'string') ? { label: b } : (b || {});
+        const label = badge.label || '';
+        if (!label) return '';
+        const colorStyle = ` style="--badge-color:${badge.color || fallbackColor}"`;
+        const icon = badge.icon ? `<img src="${badge.icon}" alt="">` : '';
+        return `<span class="hc-badge"${colorStyle}>${icon}${label}</span>`;
+      }).join('');
+      return chips;
+    }
+
+    // ---------- favorite song / game ----------
+    function renderFavorites(favorites){
+      if (!favorites) return '';
+      const rows = [];
+      if (favorites.song){
+        const tag = favorites.songUrl ? 'a' : 'span';
+        const attrs = favorites.songUrl ? ` href="${favorites.songUrl}" target="_blank" rel="noopener noreferrer"` : '';
+        rows.push(`<${tag} class="hc-fav-item"${attrs}><span class="hc-fav-ico">🎵</span><span class="hc-fav-text">${favorites.song}</span></${tag}>`);
+      }
+      if (favorites.game){
+        const tag = favorites.gameUrl ? 'a' : 'span';
+        const attrs = favorites.gameUrl ? ` href="${favorites.gameUrl}" target="_blank" rel="noopener noreferrer"` : '';
+        rows.push(`<${tag} class="hc-fav-item"${attrs}><span class="hc-fav-ico">🎮</span><span class="hc-fav-text">${favorites.game}</span></${tag}>`);
+      }
+      if (!rows.length) return '';
+      return `<div class="hc-favorites">${rows.join('')}</div>`;
+    }
+
+    const VIDEO_EXT_RE = /\.(mp4|webm|mov)(\?.*)?$/i;
+
+    function renderSocials(socials){
+      if (!socials) return '';
+      const keys = Object.keys(SOCIAL_LABELS).filter(key => socials[key]);
+      if (!keys.length) return '';
+      const links = keys.map(key => {
+        const label = SOCIAL_LABELS[key];
+        const slug = SOCIAL_ICON_SLUGS[key];
+        const fallback = label.replace(/[^A-Z]/g, '') || label.slice(0, 2).toUpperCase();
+        return `<a class="hc-social" href="${socials[key]}" target="_blank" rel="noopener noreferrer" title="${label}">
+          <img src="https://cdn.simpleicons.org/${slug}/ffffff" alt="${label}" loading="lazy"
+               onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hc-social-fallback',textContent:'${fallback}'}))">
+        </a>`;
+      }).join('');
+      return `<div class="hc-socials">${links}</div>`;
+    }
+
+    // ---------- build a profile ----------
+    const activeCardCleaners = [];
+
+    function buildProfile(member, index, showTag){
+      const identity = member.identity || {};
+      const appearance = member.appearance || {};
+      const links = member.links || {};
+
+      const p = document.createElement('div');
+      p.className = 'profile';
+      p.style.setProperty('--d', (index * 0.08) + 's');
+
+      // clicking the avatar goes to links.profile if set, otherwise falls
+      // back to links.website — the website link shown/opened from the
+      // hover card stays as-is regardless
+      const profileTarget = links.profile || links.website;
+      if (profileTarget){ p.style.cursor = 'pointer'; }
+
+      const tagColor = tagColorFor(identity.tag);
+
+      const status = appearance.status && STATUS_LABELS[appearance.status] ? appearance.status : null;
+      const statusText = (appearance.statusMessage || (status ? STATUS_LABELS[status] : ''));
+
+      // whole-card background: appearance.media now paints the entire hover
+      // card (not just a strip at the top). Images/gifs go on as a CSS
+      // background; video files render as a cover <video> layer instead.
+      const isVideoBg = appearance.media && VIDEO_EXT_RE.test(appearance.media);
+      const cardBgStyle = (appearance.media && !isVideoBg)
+        ? ` style="background-image:url('${appearance.media}');background-size:cover;background-position:center;"`
+        : '';
+
+      p.innerHTML = `
+        <div class="avatar-wrap">
+          <img src="${appearance.avatar}" class="profile-pic" alt="${identity.name}" loading="lazy">
+          ${appearance.decoration ? `<img class="avatar-deco" src="${appearance.decoration}" alt="">` : ''}
+          ${status ? `<span class="status-dot ${status}" title="${appearance.statusMessage || STATUS_LABELS[status]}"></span>` : ''}
+          ${profileTarget ? `<span class="link-hint" title="May link">↗</span>` : ''}
+        </div>
+        <div class="profile-name">${identity.name}</div>
+        ${showTag ? `<span class="admin-tag-chip" style="--tag-color:${tagColor}">${identity.tag}</span>` : ''}
+        <div class="hover-card"${cardBgStyle}>
+          ${isVideoBg ? `<video class="hc-bg-video" src="${appearance.media}" autoplay loop muted playsinline></video>` : ''}
+          ${appearance.media ? `<div class="hc-bg-scrim"></div>` : ''}
+          <div class="hc-body">
+            <div class="hc-top">
+              <div class="hc-name">${identity.name}</div>
+              ${status && statusText ? `<span class="hc-status-label"><span class="dot ${status}"></span>${statusText}</span>` : ''}
+            </div>
+            <div class="hc-tags-row">
+              <span class="hc-tag" style="--tag-color:${tagColor}">${identity.tag}</span>
+              ${renderBadges(identity.badges, tagColor)}
+            </div>
+            ${identity.bio ? `<p class="hc-bio">${identity.bio}</p>` : ''}
+            ${renderFavorites(member.favorites)}
+            ${links.website ? `<a class="hc-url" href="${links.website}" target="_blank" rel="noopener noreferrer">${links.website}</a>` : ''}
+            ${renderSocials(member.socials)}
+          </div>
+        </div>
+      `;
+
+      function showCard(){
+        // suppressed right after a link inside the card was clicked, so a
+        // stray mouseenter/focusin fired by the browser opening the new
+        // tab can't immediately re-open the card we just closed
+        if (p._suppressShow) return;
+        clearTimeout(p._hideTimer);
+        positionHoverCard(p);
+        p.classList.add('card-active');
+        const section = p.closest('.section-wrap');
+        if (section) section.classList.add('hover-active');
+      }
+      function hideCard(immediate){
+        clearTimeout(p._hideTimer);
+        const clear = () => {
+          p.classList.remove('card-active');
+          const section = p.closest('.section-wrap');
+          if (section) section.classList.remove('hover-active');
+        };
+        if (immediate) clear(); else p._hideTimer = setTimeout(clear, 100);
+      }
+      p.addEventListener('mouseenter', showCard);
+      p.addEventListener('mouseleave', () => hideCard(false));
+      p.addEventListener('focusin', showCard);
+      p.addEventListener('focusout', () => hideCard(false));
+      activeCardCleaners.push(() => hideCard(true));
+
+      // any link inside the hover card (the url, or a social) opens a new
+      // tab — force the card closed the instant it's clicked instead of
+      // waiting on window blur/focus, which doesn't always fire in time.
+      // Also briefly suppress re-opening and drop focus from the link,
+      // since on some browsers the tap/click that opens the new tab can
+      // leave the card "stuck" open (a lingering :hover/focus state, or a
+      // synthetic mouseenter firing right after we close it).
+      p.querySelectorAll('.hover-card a').forEach(link => {
+        const closeCard = () => {
+          hideCard(true);
+          p._suppressShow = true;
+          clearTimeout(p._suppressTimer);
+          p._suppressTimer = setTimeout(() => { p._suppressShow = false; }, 600);
+          if (document.activeElement === link) link.blur();
+        };
+        link.addEventListener('click', closeCard);
+        link.addEventListener('touchend', closeCard, { passive: true });
+      });
+
+      if (profileTarget){
+        const wrap = p.querySelector('.avatar-wrap');
+        let lastOpen = 0;
+        wrap.addEventListener('click', () => {
+          const now = Date.now();
+          if (now - lastOpen < 800) return; // ignore spam clicks, one tab per click burst
+          lastOpen = now;
+          hideCard(true);
+          window.open(profileTarget, '_blank');
+        });
+      }
+      return p;
+    }
+
+    function fillRow(containerId, members, showTag){
+      const container = document.getElementById(containerId);
+      members.forEach((m, i) => container.appendChild(buildProfile(m, i, showTag)));
+    }
+
+    fillRow('founders-list', ROSTER.founders || [], false);
+    fillRow('crew-list', ROSTER.crew || [], true);
+    fillRow('staff-list', ROSTER.staff || [], true);
+
+    // clicking a profile link opens a new tab, which can leave the popup
+    // card visually "stuck" because the page loses focus mid-hover and
+    // never gets a mousemove to re-check :hover state on return — so we
+    // force-clear all cards whenever the tab is hidden or the window
+    // loses focus, and again the moment it regains it.
+    function clearAllHoverCards(){
+      activeCardCleaners.forEach(fn => fn());
+    }
+    window.addEventListener('blur', clearAllHoverCards);
+    window.addEventListener('focus', clearAllHoverCards);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearAllHoverCards();
+    });
+    buildMarquee();
+
+    // ---------- discord invite hover preview ----------
+    (function initDiscordInvitePreview(){
+      const wrap = document.getElementById('joinWrap');
+      const card = document.getElementById('discordHoverCard');
+      if (!wrap || !card) return;
+
+      let hideTimer = null;
+      function showCard(){
+        clearTimeout(hideTimer);
+        positionHoverCard(wrap);
+        wrap.classList.add('card-active');
+      }
+      function hideCard(immediate){
+        clearTimeout(hideTimer);
+        const clear = () => wrap.classList.remove('card-active');
+        if (immediate) clear(); else hideTimer = setTimeout(clear, 100);
+      }
+      wrap.addEventListener('mouseenter', showCard);
+      wrap.addEventListener('mouseleave', () => hideCard(false));
+      wrap.addEventListener('focusin', showCard);
+      wrap.addEventListener('focusout', () => hideCard(false));
+      activeCardCleaners.push(() => hideCard(true));
+
+      // clicking anywhere on the preview card also joins
+      card.style.cursor = 'pointer';
+      card.addEventListener('click', () => window.open(SITE_CONFIG.discordInvite, '_blank'));
+
+      const nameEl = document.getElementById('dcName');
+      const onlineEl = document.getElementById('dcOnline');
+      const membersEl = document.getElementById('dcMembers');
+      const iconEl = document.getElementById('dcIcon');
+      const iconFallbackEl = document.getElementById('dcIconFallback');
+      const onlineRow = onlineEl.closest('.dc-count');
+      const membersRow = membersEl.closest('.dc-count');
+
+      function setRow(el, row, value){
+        if (value !== '' && value != null){
+          el.textContent = value;
+          if (row) row.style.display = '';
+        } else if (row){
+          row.style.display = 'none';
+        }
+      }
+
+      function renderFallback(){
+        // Manual fallback — used if the live Discord API call fails
+        // (bad/expired invite, rate limit, offline, etc). Values come
+        // straight from SITE_CONFIG.discordPreview in config.js.
+        const preview = SITE_CONFIG.discordPreview || {};
+        const displayName = preview.name || SITE_CONFIG.name || 'Server';
+        nameEl.textContent = displayName;
+
+        if (preview.icon){
+          iconEl.src = preview.icon;
+          iconEl.style.display = 'block';
+          iconFallbackEl.style.display = 'none';
+        } else {
+          iconEl.style.display = 'none';
+          iconFallbackEl.style.display = 'flex';
+          iconFallbackEl.textContent = displayName.slice(0, 2).toUpperCase();
+        }
+
+        setRow(onlineEl, onlineRow, preview.online);
+        setRow(membersEl, membersRow, preview.members);
+      }
+
+      // Pull the invite code out of the configured invite URL
+      // (works for discord.gg/CODE and discord.com/invite/CODE).
+      function extractInviteCode(url){
+        if (!url) return '';
+        const match = url.match(/discord(?:\.gg|\.com\/invite)\/([^/?#]+)/i);
+        return match ? match[1] : '';
+      }
+
+      const inviteCode = extractInviteCode(SITE_CONFIG.discordInvite);
+      nameEl.textContent = 'Loading…';
+
+      if (!inviteCode){
+        renderFallback();
+      } else {
+        fetch(`https://discord.com/api/v10/invites/${inviteCode}?with_counts=true`)
+          .then(res => { if (!res.ok) throw new Error('invite fetch failed'); return res.json(); })
+          .then(data => {
+            const guild = data.guild || {};
+            const displayName = guild.name || SITE_CONFIG.discordPreview?.name || SITE_CONFIG.name || 'Server';
+            nameEl.textContent = displayName;
+
+            if (guild.icon){
+              iconEl.src = `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.${guild.icon.startsWith('a_') ? 'gif' : 'png'}?size=128`;
+              iconEl.style.display = 'block';
+              iconFallbackEl.style.display = 'none';
+            } else {
+              iconEl.style.display = 'none';
+              iconFallbackEl.style.display = 'flex';
+              iconFallbackEl.textContent = displayName.slice(0, 2).toUpperCase();
+            }
+
+            setRow(onlineEl, onlineRow, data.approximate_presence_count);
+            setRow(membersEl, membersRow, data.approximate_member_count);
+          })
+          .catch(() => renderFallback());
+      }
+    })();
+
+    // ---------- typing titles ----------
+    function typeWriter(id, text){
+      const el = document.getElementById(id); if(!el) return Promise.resolve();
+      el.classList.add('typing-caret'); el.textContent=''; let i=0;
+      return new Promise(res=>{
+        const tick=()=>{ if(i<text.length){el.textContent+=text[i++];setTimeout(tick,65);}else{el.classList.remove('typing-caret');res();} };
+        setTimeout(tick,400);
+      });
+    }
+    async function initTyping(){
+      await typeWriter('founders-title', SITE_CONFIG.name);
+      await typeWriter('crew-title', 'ORIGIN');
+      await typeWriter('staff-title', '.GG/MTNTSL');
+      const staffTitleEl = document.getElementById('staff-title');
+      if (staffTitleEl){
+        staffTitleEl.style.cursor = 'pointer';
+        staffTitleEl.title = 'Join the server';
+        staffTitleEl.addEventListener('click', () => window.open(SITE_CONFIG.discordInvite, '_blank'));
+      }
+    }
+
+    // ---------- username marquee ----------
+    function buildMarquee(){
+      const all = [
+        ...(ROSTER.founders || []),
+        ...(ROSTER.crew || []),
+        ...(ROSTER.staff || [])
+      ];
+      if (!all.length) return;
+
+      const rowHTML = all
+        .map(m => `
+          <span class="m-item">
+            <img class="m-avatar" src="${(m.appearance || {}).avatar}" alt="" loading="lazy">
+            <span class="m-name">${(m.identity || {}).name}</span>
+          </span>
+          <span class="m-dot">◉</span>
+        `)
+        .join('');
+      // duplicate the sequence so translateX(-50%) loops seamlessly
+      const looped = rowHTML + rowHTML;
+
+      const trackA = document.getElementById('marquee-track-a');
+      const trackB = document.getElementById('marquee-track-b');
+      if (trackA) trackA.innerHTML = looped;
+      if (trackB) trackB.innerHTML = looped;
+    }
+
+    // ---------- scroll reveal for sections ----------
+    function initReveal(){
+      const targets = document.querySelectorAll('.section-wrap, .marquee-section');
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting){
+            entry.target.classList.add('visible');
+            io.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.15 });
+      targets.forEach(t => io.observe(t));
+    }
+
+    // ---------- fit-to-viewport (no page scroll, ever) ----------
+    const contentEl = document.querySelector('.content');
+    const MIN_SCALE = 0.28;
+    function fitContentToViewport(){
+      contentEl.style.transform = 'translate(-50%,-50%) scale(1)';
+      const naturalW = contentEl.offsetWidth;
+      const naturalH = contentEl.offsetHeight;
+      if (!naturalW || !naturalH) return;
+      let scale = Math.min(1, window.innerWidth / naturalW, window.innerHeight / naturalH);
+      // safety floor only for degenerate cases (e.g. 0), not a hard clamp that
+      // would push content taller than the viewport off-screen
+      scale = Math.max(scale, MIN_SCALE);
+      contentEl.style.transform = `translate(-50%,-50%) scale(${scale})`;
+
+      // if even the floor scale doesn't fit, allow scrolling instead of
+      // silently cutting the top/bottom of the content off-screen
+      const fits = (naturalH * scale) <= window.innerHeight;
+      document.documentElement.style.overflow = fits ? 'hidden' : 'auto';
+      document.body.style.overflow = fits ? 'hidden' : 'auto';
+    }
+    let fitDebounce;
+    window.addEventListener('resize', () => {
+      clearTimeout(fitDebounce);
+      fitDebounce = setTimeout(fitContentToViewport, 120);
+    });
+
+    // auto re-fit whenever the content's real size changes (late-loading
+    // avatar/decoration images, font swaps, etc.) instead of relying on a
+    // manual trigger like toggling fullscreen (F11) to force a recalculation
+    if ('ResizeObserver' in window){
+      let roDebounce;
+      const ro = new ResizeObserver(() => {
+        clearTimeout(roDebounce);
+        roDebounce = setTimeout(fitContentToViewport, 80);
+      });
+      ro.observe(contentEl);
+    }
+
+    // also re-fit once every image inside the content has finished loading
+    function refitWhenImagesLoad(){
+      const imgs = contentEl.querySelectorAll('img');
+      let remaining = imgs.length;
+      if (!remaining) return;
+      imgs.forEach(img => {
+        if (img.complete){ remaining--; return; }
+        img.addEventListener('load', () => { fitContentToViewport(); }, { once:true });
+        img.addEventListener('error', () => { fitContentToViewport(); }, { once:true });
+      });
+    }
+
+    // ---------- splash / intro ----------
+    const introPanel = document.getElementById('intro-panel');
+    const audio = document.getElementById('intro-audio');
+    if (SITE_CONFIG.music && SITE_CONFIG.music.enabled && SITE_CONFIG.music.src){
+      audio.src = SITE_CONFIG.music.src;
+    }
+
+    let introEntered = false;
+    introPanel.addEventListener('click', () => {
+      if (introEntered) return; // stop click-spam from re-firing this whole sequence
+      introEntered = true;
+      introPanel.style.pointerEvents = 'none';
+
+      if (audio.src){
+        audio.volume = 0; audio.play().catch(()=>{});
+        let fade = setInterval(()=>{ if(audio.volume<0.8) audio.volume=Math.min(audio.volume+0.02,0.8); else clearInterval(fade); }, 100);
+      }
+      introPanel.style.opacity = 0;
+      setTimeout(() => {
+        introPanel.style.display = 'none';
+        contentEl.style.display = 'flex';
+        fitContentToViewport();
+        initTyping();
+        initReveal();
+        // re-check shortly after in case fonts/images settle late
+        setTimeout(fitContentToViewport, 150);
+        setTimeout(fitContentToViewport, 500);
+        refitWhenImagesLoad();
+      }, 700);
+    });
+
+    // ---------- real view counter (backend: aralosontop.pythonanywhere.com) ----------
+    (function(){
+      const HIT_BASE = 'https://aralosontop.pythonanywhere.com';
+      const HIT_USER = 'mtntsl';
+      const el = document.getElementById('view-count');
+
+      // browsers can't read a real HWID/MAC, so use a persistent random
+      // client id instead (stored locally, stable across visits)
+      function getClientId(){
+        const key = 'mtntsl_cid';
+        let cid = null;
+        try { cid = localStorage.getItem(key); } catch(e){}
+        if (!cid){
+          cid = 'web-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+          try { localStorage.setItem(key, cid); } catch(e){}
+        }
+        return cid;
+      }
+
+      // JSONP call to ipify (avoids CORS issues on some networks) — resolves
+      // with the caller's public IP, or '0.0.0.0' if it fails/times out
+      function getPublicIP(){
+        return new Promise((resolve) => {
+          const cbName = 'mtntslGetIP_' + Date.now();
+          const cleanup = () => { delete window[cbName]; script.remove(); };
+          const timer = setTimeout(() => { cleanup(); resolve('0.0.0.0'); }, 5000);
+
+          window[cbName] = (data) => {
+            clearTimeout(timer);
+            cleanup();
+            resolve((data && data.ip) || '0.0.0.0');
+          };
+
+          const script = document.createElement('script');
+          script.src = `https://api.ipify.org/?format=jsonp&callback=${cbName}`;
+          script.onerror = () => { clearTimeout(timer); cleanup(); resolve('0.0.0.0'); };
+          document.body.appendChild(script);
+        });
+      }
+
+      // /get returns {"success":true,"total_views":N,"username":"mtntsl"}
+      function fetchCount(){
+        fetch(`${HIT_BASE}/get?user=${encodeURIComponent(HIT_USER)}`)
+          .then(res => res.json())
+          .then(data => { if (el) el.textContent = data.total_views; })
+          .catch(() => { if (el) el.textContent = '—'; });
+      }
+
+      // register this visit via GET /hit?hwid=...&user=...&ip=..., then
+      // refresh the displayed count
+      getPublicIP().then(ip => {
+        const hwid = getClientId();
+        const params = new URLSearchParams({ hwid, user: HIT_USER, ip });
+        return fetch(`${HIT_BASE}/hit?${params.toString()}`);
+      })
+        .catch(() => {})
+        .finally(fetchCount);
+    })();
+
+    // ---------- basic deterrents: right-click / long-press / drag-save ----------
+    // Note: none of this is real security. It's client-side JS running in the
+    // visitor's own browser, so it can only discourage casual users — it
+    // cannot stop someone determined (disabling JS, curl/wget, a browser
+    // extension, "view-source:" typed manually, etc). Treat this as a
+    // light speed bump, never as protection for anything actually secret.
+    (function(){
+      // block right-click context menu (desktop)
+      document.addEventListener('contextmenu', e => e.preventDefault());
+
+      // block long-press context menu / callout on mobile & tablets
+      document.addEventListener('touchstart', () => {}, { passive: true });
+      document.documentElement.style.webkitTouchCallout = 'none';
+
+      // block drag-saving images
+      document.addEventListener('dragstart', e => {
+        if (e.target.tagName === 'IMG') e.preventDefault();
+      });
+    })();
+  </script>
+
+  <!-- disable-devtool: handles F12/shortcut/menu blocking, DevTools-open
+       detection (multiple methods, including on mobile), and redirects to
+       a fallback URL when triggered. https://github.com/theajack/disable-devtool -->
+  <script src="https://cdn.jsdelivr.net/npm/disable-devtool"></script>
+  <script>
+    DisableDevtool({
+      url: 'https://www.youtube.com/watch?v=pHmiqhUvfs4', // <-- palitan mo dito kung gusto mo ibang redirect target
+      disableSelect: true,
+      disableCopy: true,
+      disableCut: true,
+      disablePaste: true
+    });
+  </script>
+</body>
+</html>
